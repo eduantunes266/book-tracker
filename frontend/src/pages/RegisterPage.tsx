@@ -1,19 +1,19 @@
 import { useState, type FormEvent } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
-import { register } from '../api/authApi'
-import { getErrorMessage, getToken, saveToken } from '../api/client'
+import { Link, Navigate } from 'react-router-dom'
+import { getErrorMessage } from '../api/client'
 import FormField from '../components/FormField'
+import { useAuth } from '../context/AuthContext'
 
 export default function RegisterPage() {
-  const navigate = useNavigate()
+  const { isLoggedIn, register } = useAuth()
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
-  // Already logged in -> go straight to the book list
-  if (getToken()) {
+  // Already logged in, or the registration below succeeded -> go to the book list
+  if (isLoggedIn) {
     return <Navigate to="/" replace />
   }
 
@@ -23,10 +23,7 @@ export default function RegisterPage() {
     setLoading(true)
 
     try {
-      // The backend logs the new user in right away by returning a token
-      const data = await register(name, email, password)
-      saveToken(data.token)
-      navigate('/')
+      await register(name, email, password)
     } catch (err) {
       setError(getErrorMessage(err))
       setLoading(false)

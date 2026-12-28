@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react'
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
-import { login } from '../api/authApi'
-import { getErrorMessage, getToken, saveToken } from '../api/client'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
+import { getErrorMessage } from '../api/client'
 import FormField from '../components/FormField'
+import { useAuth } from '../context/AuthContext'
 
 export default function LoginPage() {
-  const navigate = useNavigate()
+  const { isLoggedIn, login } = useAuth()
   // /login?expired=1 is used by the automatic logout (see api/client.ts)
   const [searchParams] = useSearchParams()
   const sessionExpired = searchParams.get('expired') === '1'
@@ -14,8 +14,8 @@ export default function LoginPage() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
-  // Already logged in -> go straight to the book list
-  if (getToken()) {
+  // Already logged in, or the login below succeeded -> go to the book list
+  if (isLoggedIn) {
     return <Navigate to="/" replace />
   }
 
@@ -25,9 +25,7 @@ export default function LoginPage() {
     setLoading(true)
 
     try {
-      const data = await login(email, password)
-      saveToken(data.token)
-      navigate('/')
+      await login(email, password)
     } catch (err) {
       setError(getErrorMessage(err))
       setLoading(false)

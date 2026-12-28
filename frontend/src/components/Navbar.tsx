@@ -1,17 +1,9 @@
-import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { getToken, removeToken } from '../api/client'
+import { Link } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
 
 export default function Navbar() {
-  const navigate = useNavigate()
-  // Using the location makes the navbar re-render on every page change,
-  // so the logout button shows/hides right after logging in or out.
-  useLocation()
-  const isLoggedIn = Boolean(getToken())
-
-  const handleLogout = () => {
-    removeToken()
-    navigate('/login')
-  }
+  // After logging out, ProtectedRoute sends the user to /login
+  const { isLoggedIn, logout } = useAuth()
 
   return (
     <header className="border-b border-gray-200 bg-white">
@@ -23,7 +15,7 @@ export default function Navbar() {
         {isLoggedIn && (
           <button
             type="button"
-            onClick={handleLogout}
+            onClick={logout}
             className="rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100"
           >
             Log out

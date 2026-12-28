@@ -2,7 +2,8 @@ import axios from 'axios'
 
 const TOKEN_KEY = 'token'
 
-// Helpers to keep the JWT in the browser's localStorage
+// Helpers to keep the JWT in the browser's localStorage.
+// Components don't use them directly: they get the login state from useAuth().
 export const getToken = () => localStorage.getItem(TOKEN_KEY)
 export const saveToken = (token: string) => localStorage.setItem(TOKEN_KEY, token)
 export const removeToken = () => localStorage.removeItem(TOKEN_KEY)
