@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
+import mongoose from "mongoose";
 import User from "../models/User";
 
 const SALT_ROUNDS = 10;
@@ -14,6 +15,13 @@ const createToken = (userId: string): string => {
   }
   return jwt.sign({ userId }, secret, { expiresIn: "1d" });
 };
+
+// True if MongoDB refused to save a user because the unique index on "email"
+// already has that value (11000 = duplicate key error)
+const isDuplicateEmailError = (error: unknown): boolean =>
+  error instanceof mongoose.mongo.MongoServerError &&
+  error.code === 11000 &&
+  error.keyPattern?.email !== undefined;
 
 // POST /api/auth/register
 export const register = async (req: Request, res: Response) => {
@@ -53,6 +61,11 @@ export const register = async (req: Request, res: Response) => {
       user: { id: user.id, name: user.name, email: user.email },
     });
   } catch (error) {
+    // Two requests with the same email at the same time can both pass the
+    // findOne check above. The unique index only accepts the first one.
+    if (isDuplicateEmailError(error)) {
+      return res.status(409).json({ message: "Email is already registered" });
+    }
     console.error("Register error:", error);
     return res.status(500).json({ message: "Server error" });
   }
