@@ -125,13 +125,20 @@ const checkCoverContent = async (req: Request, res: Response, next: NextFunction
 // Used by the book routes: receive the cover first, then check its content
 export const uploadCover = [receiveCover, checkCoverContent];
 
-// Deletes a cover file from the uploads folder (ignores missing files)
+// Deletes a cover file from the uploads folder.
+// It never throws: the book was already saved or deleted (or the request already
+// failed), so a file that stays on the disk must not change the response.
 export const deleteCoverFile = async (filename?: string | null) => {
   if (!filename) return;
   try {
     // path.basename prevents paths like "../something"
     await fs.promises.unlink(path.join(UPLOADS_DIR, path.basename(filename)));
-  } catch {
-    // File was already gone - nothing to do
+  } catch (error) {
+    // ENOENT = the file was already gone, so there is nothing to do
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+
+    // Any other error (e.g. no permission) leaves an unused file in the uploads
+    // folder: log it, so the problem is visible and the file can be removed
+    console.error(`Could not delete cover file "${filename}":`, error);
   }
 };
