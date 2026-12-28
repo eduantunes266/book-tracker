@@ -1,4 +1,12 @@
+import { STATUS_CODES } from "http";
 import { Request, Response, NextFunction } from "express";
+
+// Clear messages for the most common errors of express.json().
+// Other client errors get the standard text of their status code.
+const CLIENT_ERROR_MESSAGES: Record<string, string> = {
+  "entity.parse.failed": "Invalid JSON in request body",
+  "entity.too.large": "Request body is too large",
+};
 
 // Runs when no route matched the request (e.g. GET /api/nothing-here)
 export const notFound = (req: Request, res: Response) => {
@@ -13,9 +21,13 @@ export const errorHandler = (
   res: Response,
   next: NextFunction
 ) => {
-  // express.json() could not read the body (malformed JSON)
-  if ((error as { type?: string }).type === "entity.parse.failed") {
-    return res.status(400).json({ message: "Invalid JSON in request body" });
+  // Express and express.json() add the correct status to errors caused by the
+  // request: 400 malformed JSON or URL, 413 body too large, 415 unsupported
+  // charset or encoding... Keep that status instead of answering 500.
+  const { status, type } = error as { status?: number; type?: string };
+  if (status !== undefined && status >= 400 && status < 500) {
+    const message = CLIENT_ERROR_MESSAGES[type ?? ""] ?? STATUS_CODES[status];
+    return res.status(status).json({ message: message ?? "Invalid request" });
   }
 
   // Anything else: log it on the server, but never send details to the client

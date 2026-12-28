@@ -1,9 +1,11 @@
 import { Navigate, Outlet } from 'react-router-dom'
-import { getToken } from '../api/client'
+import { useAuth } from '../context/AuthContext'
 
-// Only shows the inner routes if the user has a token; otherwise go to /login
+// Only shows the inner routes if the user is logged in; otherwise go to /login
 export default function ProtectedRoute() {
-  if (!getToken()) {
+  const { isLoggedIn } = useAuth()
+
+  if (!isLoggedIn) {
     return <Navigate to="/login" replace />
   }
   return <Outlet />

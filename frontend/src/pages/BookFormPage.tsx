@@ -15,6 +15,24 @@ import { STATUS_LABELS, type BookInput, type BookStatus } from '../types/book'
 const MAX_COVER_SIZE = 5 * 1024 * 1024 // 5 MB
 const COVER_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 
+// Same rules as the backend (controllers/bookController.ts): the pages read must
+// match the status. Returns the error message, or '' if the values are consistent.
+const getProgressError = (status: BookStatus, pagesRead: number, totalPages: number) => {
+  if (pagesRead > totalPages) {
+    return 'Pages read cannot be greater than total pages.'
+  }
+  if (status === 'planned' && pagesRead > 0) {
+    return `A book with the status "${STATUS_LABELS.planned}" must have 0 pages read.`
+  }
+  if (status === 'reading' && pagesRead === totalPages) {
+    return `You have read all the pages, so the status must be "${STATUS_LABELS.read}".`
+  }
+  if (status === 'read' && pagesRead < totalPages) {
+    return `A book with the status "${STATUS_LABELS.read}" must have all its pages read (${totalPages}).`
+  }
+  return ''
+}
+
 // Used for both /books/new (add) and /books/:id/edit (edit)
 export default function BookFormPage() {
   const { id } = useParams() // only exists on /books/:id/edit
@@ -103,13 +121,22 @@ export default function BookFormPage() {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setError('')
+
+    const total = Number(totalPages)
+    const read = Number(pagesRead || 0)
+    const progressError = getProgressError(status, read, total)
+    if (progressError) {
+      setError(progressError)
+      return
+    }
+
     setSaving(true)
 
     const data: BookInput = {
       title,
       author,
-      totalPages: Number(totalPages),
-      pagesRead: Number(pagesRead || 0),
+      totalPages: total,
+      pagesRead: read,
       status,
       rating: rating ? Number(rating) : null, // null = no rating
       notes,
