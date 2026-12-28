@@ -92,6 +92,31 @@ const parseBookInput = (
   return { data };
 };
 
+// Business rules: the pages read must always match the status of the book.
+//   planned = not started yet: pagesRead is 0
+//   reading = not finished yet: pagesRead is from 0 to totalPages - 1
+//   read    = finished: pagesRead is equal to totalPages
+// Returns the error message, or null if the values are consistent.
+const checkProgress = (
+  status: string,
+  pagesRead: number,
+  totalPages: number
+): string | null => {
+  if (pagesRead > totalPages) {
+    return "Pages read cannot be greater than total pages";
+  }
+  if (status === "planned" && pagesRead > 0) {
+    return "A planned book must have 0 pages read";
+  }
+  if (status === "reading" && pagesRead === totalPages) {
+    return 'A book with all pages read must have the status "read"';
+  }
+  if (status === "read" && pagesRead < totalPages) {
+    return "A read book must have all its pages read (pagesRead equal to totalPages)";
+  }
+  return null;
+};
+
 // Escapes special characters so the search text is used literally in a RegExp
 const escapeRegex = (text: string) =>
   text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -156,11 +181,15 @@ export const createBook = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ message: error });
     }
 
-    if ((data.pagesRead ?? 0) > data.totalPages!) {
+    // Fields that were not sent get the default values of the Book model
+    const progressError = checkProgress(
+      data.status ?? "planned",
+      data.pagesRead ?? 0,
+      data.totalPages!
+    );
+    if (progressError) {
       await deleteCoverFile(uploadedCover);
-      return res
-        .status(400)
-        .json({ message: "Pages read cannot be greater than total pages" });
+      return res.status(400).json({ message: progressError });
     }
 
     const book = await Book.create({
@@ -193,14 +222,15 @@ export const updateBook = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ message: "Book not found" });
     }
 
-    // Compare the new values with the ones already saved
-    const totalPages = data.totalPages ?? book.totalPages;
-    const pagesRead = data.pagesRead ?? book.pagesRead;
-    if (pagesRead > totalPages) {
+    // Fields that were not sent keep the saved value, so check the final result
+    const progressError = checkProgress(
+      data.status ?? book.status,
+      data.pagesRead ?? book.pagesRead,
+      data.totalPages ?? book.totalPages
+    );
+    if (progressError) {
       await deleteCoverFile(uploadedCover);
-      return res
-        .status(400)
-        .json({ message: "Pages read cannot be greater than total pages" });
+      return res.status(400).json({ message: progressError });
     }
 
     const oldCover = book.coverImage;
