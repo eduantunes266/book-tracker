@@ -46,7 +46,7 @@ flowchart LR
     API -- "read / write files" --> Files
 ```
 
-Request flow example – *add a book*: the form sends `POST /api/books` (multipart) → nginx forwards it to Express → the `auth` middleware checks the token → Multer saves the cover in `uploads/` → the controller validates the fields and saves the book with the user's id → `201` with the new book → the React app goes back to the list.
+Request flow example – *add a book*: the form sends `POST /api/books` (multipart) → nginx forwards it to Express → the `auth` middleware checks the token → Multer saves the cover in `uploads/` and its content is checked → the controller validates the fields and saves the book with the user's id → `201` with the new book → the React app goes back to the list.
 
 ## 🗃️ Data Model
 
@@ -71,7 +71,7 @@ erDiagram
         string title
         string author
         number totalPages "at least 1"
-        number pagesRead "0 to totalPages, default 0"
+        number pagesRead "0 to totalPages, must match status"
         string status "read, reading or planned"
         number rating "1-5, optional"
         string notes "default empty"
@@ -248,11 +248,21 @@ All book routes require the token. Users can only see and change their own books
 | `title` | string | required |
 | `author` | string | required |
 | `totalPages` | integer | required, at least 1 |
-| `pagesRead` | integer | 0 or more, not more than `totalPages` (default `0`) |
+| `pagesRead` | integer | 0 or more, not more than `totalPages` (default `0`); must match the `status` (see below) |
 | `status` | string | `read`, `reading` or `planned` (default `planned`) |
 | `rating` | integer or `null` | 1–5, optional – `null` (or `""` in a form) removes it |
 | `notes` | string | optional |
-| `cover` | file (multipart only) | JPG, PNG, WEBP or GIF, max 5 MB |
+| `cover` | file (multipart only) | JPG, PNG, WEBP or GIF, max 5 MB; the file content is checked, not only its MIME type |
+
+**Status and pages read** – the two values must always be consistent, otherwise the API answers `400`:
+
+| `status` | Meaning | Allowed `pagesRead` |
+|---|---|---|
+| `planned` | Not started yet | `0` |
+| `reading` | Not finished yet | `0` to `totalPages - 1` |
+| `read` | Finished | equal to `totalPages` |
+
+When a book is updated, the rule is checked on the final result (the fields sent + the values already saved). For example, to mark a book as `read`, send `pagesRead` too if it is not yet equal to `totalPages`. The book form checks the same rules before sending.
 
 Responses also include `_id`, `userId`, `coverImage` (file name, served at `/uploads/<coverImage>`), `createdAt` and `updatedAt`.
 
@@ -272,15 +282,19 @@ curl -X POST http://localhost:5000/api/books \
 |---|---|
 | `200` | Read, update or delete succeeded |
 | `201` | User or book created |
-| `400` | Invalid data (e.g. missing title, `pagesRead` > `totalPages`, invalid status, wrong image type or larger than 5 MB, malformed JSON) |
+| `400` | Invalid data (e.g. missing title, `pagesRead` > `totalPages`, `pagesRead` does not match the status, invalid status, wrong image type or larger than 5 MB, malformed JSON) |
 | `401` | Missing, invalid or expired token; wrong email or password |
 | `404` | Book not found (or it belongs to another user); unknown route |
-| `409` | Email is already registered |
+| `409` | Email is already registered (also when two users register with it at the same time) |
+| `413` | JSON body too large (more than 100 kB) |
+| `415` | Unsupported charset or encoding of the JSON body |
 | `500` | Unexpected server error |
 
 ### How the frontend uses the API
 
-All API calls are in `frontend/src/api/` (`authApi.ts`, `booksApi.ts`). An Axios interceptor adds `Authorization: Bearer <token>` to every request; if a request with a token gets `401`, the user is logged out automatically.
+All API calls are in `frontend/src/api/` (`authApi.ts`, `booksApi.ts`). An Axios interceptor adds `Authorization: Bearer <token>` to every request; if a request with a token gets `401`, the user is logged out automatically. Requests stop with an error message if the server does not respond in 10 seconds (60 seconds when a cover image is sent).
+
+The login state is kept in one place, a React Context (`frontend/src/context/`). Components use the `useAuth()` hook (`isLoggedIn`, `login`, `register`, `logout`) instead of reading the token from `localStorage`.
 
 | Page (route) | Endpoint(s) | When |
 |---|---|---|
@@ -307,7 +321,7 @@ The API was tested with the Postman collection and extra error requests; the fro
 - **No pagination** – all books of a user are loaded at once (fine for a personal list).
 - **Token in `localStorage`** – simple, but readable by JavaScript if the page had an XSS bug. There is no refresh token: after 1 day the user must log in again.
 - **Account management is minimal** – no password reset, no profile editing, no account deletion.
-- **Cover images** are stored on the server's disk (or a Docker volume) and are public to anyone who knows the file name. The file type is checked from the upload's MIME type, not from the file content.
+- **Cover images** are stored on the server's disk (or a Docker volume) and are public to anyone who knows the file name. The file type is checked from the first bytes of the file (its signature); the image is not fully decoded.
 - **Separate databases** – development uses MongoDB Atlas, Docker uses its own MongoDB container, so data is not shared between them.
 - **No rate limiting** on login/register.
 
@@ -316,7 +330,7 @@ The API was tested with the Postman collection and extra error requests; the fro
 - Automated tests: Jest + Supertest for the API, Vitest / Playwright for the frontend.
 - Pagination and sorting options (title, author, date added) in the book list.
 - Reading statistics (books read per year, pages read).
-- Resize and check cover images on upload; store them in cloud storage.
+- Resize cover images on upload; store them in cloud storage.
 - Safer sessions: httpOnly cookie or refresh tokens, rate limiting on login.
 - Password reset and profile page.
 

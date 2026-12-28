@@ -19,7 +19,7 @@ All test data (test users, books and cover files) was deleted after each run.
 ## Test cases
 
 Result legend: ✅ Pass – ❌ Fail. The date says when the result was obtained.
-API results: 2026-11-19. Frontend results: 2026-11-11 (frontend and backend code have not changed since).
+API results: 2026-11-19. Frontend results: 2026-11-11. The code was corrected after that; the new behaviour is tested in [Corrections after the review](#corrections-after-the-review).
 
 ### Authentication
 
@@ -113,3 +113,27 @@ API results: 2026-11-19. Frontend results: 2026-11-11 (frontend and backend code
 | DOCK-01 | Fresh clone with Docker | Clone the repository, follow only the README "Getting Started" → Option 1 | Three containers run, app on http://localhost:3000: register, add a book with cover, list, direct link to `/books/new` all work | ✅ Pass (2026-11-19) |
 | DOCK-02 | Data survives a restart | Add a book with cover → `docker compose down` → `docker compose up` | Book and cover still there | ✅ Pass (2026-11-11) |
 | DOCK-03 | Missing `backend/.env` | Run `docker compose up` without creating `backend/.env` | Compose stops with "env file ... backend/.env not found" | ✅ Pass (2026-11-19) |
+
+### Corrections after the review
+
+Results: 2026-12-28. The API cases were run with a script that sends HTTP requests to the backend (local MongoDB 8 container), the frontend cases with a script that uses the app in Chromium. The requests of the Postman collection were also run again and still pass.
+
+| ID | Description | Steps | Expected result | Result |
+|---|---|---|---|---|
+| COR-01 | `planned` with pages read | `POST /api/books` with `status "planned"` (or no status) and `pagesRead 20` | `400` "A planned book must have 0 pages read" | ✅ Pass |
+| COR-02 | `reading` with all pages read | `status "reading"`, `pagesRead` = `totalPages` | `400` "A book with all pages read must have the status "read"" | ✅ Pass |
+| COR-03 | `read` with pages missing | `status "read"` with `pagesRead` 0, 99 of 100 or not sent | `400` "A read book must have all its pages read (pagesRead equal to totalPages)" | ✅ Pass |
+| COR-04 | Rules on update | `PUT` only `status`, only `pagesRead` or only `totalPages`, so that the saved book would become inconsistent | `400`, the saved book is not changed | ✅ Pass |
+| COR-05 | Consistent values | `planned` 0, `reading` 0 / 1 / 99 of 100, `read` 100 of 100 | `201` | ✅ Pass |
+| COR-06 | Same email at the same time | 6 simultaneous `POST /api/auth/register` with the same new email (3 rounds) | One `201`, five `409` "Email is already registered" | ✅ Pass |
+| COR-07 | Fake image | Text, HTML, empty or incomplete file sent as `image/png`, `image/jpeg` or `image/webp` | `400` "Only JPG, PNG, WEBP or GIF images are allowed", no file left in `uploads`; on update the old cover is kept | ✅ Pass |
+| COR-08 | Real images | PNG, JPG, WEBP and GIF; WEBP file named `photo.jpg` | `201`; the last one is saved as `.webp` | ✅ Pass |
+| COR-09 | Cover file cannot be deleted | Delete a book when its cover file (a) is already missing, (b) cannot be deleted | `200` in both cases; (a) nothing is logged, (b) the error is logged on the server | ✅ Pass |
+| COR-10 | JSON body too large | `POST /api/auth/login` with 200 kB of JSON | `413` "Request body is too large" | ✅ Pass |
+| COR-11 | Other client errors | Unsupported charset or encoding; malformed URL (`/api/books/%E0%A4%A`) | `415`; `400` (before: `500`) | ✅ Pass |
+| COR-12 | Upload folder not available | Remove the `uploads` folder and send a cover | `500` "Server error", no server path in the message | ✅ Pass |
+| COR-13 | Book form checks the rules | Submit "Read" with 0 pages, "Want to read" with 12, "Reading" with all pages (add and edit) | Red message in the form, no request is sent | ✅ Pass |
+| COR-14 | Server does not respond | Open the book list while the server never answers | After 10 seconds: "The server took too long to respond. Please try again." | ✅ Pass |
+| COR-15 | Slow cover upload | Add a book with a cover, response after 13 seconds | The form keeps waiting and the book is saved | ✅ Pass |
+| COR-16 | Login state (React Context) | Register, log in, log out, reload the page, invalid token | "Log out" button and redirects are always correct | ✅ Pass |
+| COR-17 | Two tabs | Log out (and log in again) in one tab | The other tab changes too | ✅ Pass |
