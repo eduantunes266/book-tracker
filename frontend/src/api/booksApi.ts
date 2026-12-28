@@ -1,4 +1,4 @@
-import api from './client'
+import api, { UPLOAD_TIMEOUT } from './client'
 import type { Book, BookInput, BookStatus } from '../types/book'
 
 export interface BookFilters {
@@ -22,6 +22,9 @@ const toFormData = (data: Partial<BookInput>, cover?: File) => {
   return formData
 }
 
+// Requests with a cover image need more time than the default timeout
+const uploadConfig = (cover?: File) => (cover ? { timeout: UPLOAD_TIMEOUT } : {})
+
 // GET /api/books?status=...&search=...
 export const getBooks = async (filters: BookFilters = {}) => {
   const params: Record<string, string> = {}
@@ -40,13 +43,17 @@ export const getBook = async (id: string) => {
 
 // POST /api/books (optional cover image)
 export const createBook = async (data: BookInput, cover?: File) => {
-  const response = await api.post<Book>('/books', toFormData(data, cover))
+  const response = await api.post<Book>('/books', toFormData(data, cover), uploadConfig(cover))
   return response.data
 }
 
 // PUT /api/books/:id (only the fields sent are changed; optional new cover)
 export const updateBook = async (id: string, data: Partial<BookInput>, cover?: File) => {
-  const response = await api.put<Book>(`/books/${id}`, toFormData(data, cover))
+  const response = await api.put<Book>(
+    `/books/${id}`,
+    toFormData(data, cover),
+    uploadConfig(cover),
+  )
   return response.data
 }
 
